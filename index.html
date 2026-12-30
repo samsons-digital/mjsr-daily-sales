@@ -69,6 +69,13 @@ input.num{text-align:right}
 .card{border-radius:12px;overflow:hidden}
 .kpi{border-radius:12px}
 .flag,.clean{border-radius:8px}
+.health{padding:14px 16px}
+.health .line{padding:9px 12px;border-radius:8px;margin-bottom:8px;font-size:13px}
+.health .bad{background:#FDF1F0;border-left:4px solid var(--red)}
+.health .old{background:#FFFBF0;border-left:4px solid var(--gold)}
+.health .good{background:#F1F9F4;border-left:4px solid var(--green)}
+.health td.diff{font-weight:bold}.health .r{color:var(--red)}.health .g{color:var(--green)}
+input.need{border:2px solid var(--red);background:#FDF1F0}
 .foot{text-align:center;padding:18px;font-size:12px;color:var(--mute);border-top:1px solid var(--line);background:#fff}
 .foot b{color:var(--navy)}
 body.locked header,body.locked nav,body.locked main,body.locked .foot{display:none}
@@ -115,10 +122,11 @@ body.locked header,body.locked nav,body.locked main,body.locked .foot{display:no
 <main>
 
 <section class="panel on" id="p-upload">
+  <div class="card" id="healthUp" style="display:none"></div>
   <div class="card"><h2>Upload the daily reconciliation</h2><div class="body">
     <div id="drop">
       <div class="big">Drop the sale report images here, or tap to choose</div>
-      <div class="small">Add both sheets together, the summary card and the full MJ Sale Report.</div>
+      <div class="small"><b>One day at a time:</b> only the two pictures of that day, the summary card and the full MJ Sale Report.</div>
     </div>
     <input type="file" id="picker" accept="image/*" multiple style="display:none">
     <div class="thumbs" id="thumbs"></div>
@@ -144,7 +152,7 @@ body.locked header,body.locked nav,body.locked main,body.locked .foot{display:no
     </div></div>
     <div class="card"><h2>Save to the database</h2><div class="body">
       <div class="row">
-        <button class="act" id="btnCommit" onclick="commit()">Save to database</button>
+        <button class="act" id="btnCommit" onclick="commit(false)">Save to database</button>
         <span class="muted" id="cmStatus"></span>
       </div>
       <div class="muted" style="margin-top:10px">Saving replaces any existing record for the same date.</div>
@@ -153,6 +161,7 @@ body.locked header,body.locked nav,body.locked main,body.locked .foot{display:no
 </section>
 
 <section class="panel" id="p-overview">
+  <div class="card" id="healthOv" style="display:none"></div>
   <div class="card"><div class="body row">
     <label style="font-weight:bold">Period</label>
     <select id="ovPeriod" onchange="periodChanged()"></select>
@@ -224,7 +233,7 @@ body.locked header,body.locked nav,body.locked main,body.locked .foot{display:no
 </section>
 
 </main>
-<footer class="foot"><b>MJSR Daily Sales Reconciliation v2.0</b> &nbsp;&middot;&nbsp; Samsons Group of Companies</footer>
+<footer class="foot"><b>MJSR Daily Sales Reconciliation v2.2</b> &nbsp;&middot;&nbsp; Samsons Group of Companies</footer>
 
 <script src="/mjsr-staff-login/signin.js"></script>
 <script>
@@ -289,7 +298,7 @@ function handleFiles(list){
   if(!files.length)return;
   $('upStatus').textContent='Preparing '+files.length+' image(s)';
   var done=0;
-  files.forEach(function(file){shrink(file,function(o){IMAGES.push(o);done++;if(done===files.length)$('upStatus').textContent='';paintThumbs();});});
+  files.forEach(function(file){shrink(file,function(o){IMAGES.push(o);done++;paintThumbs();});});
 }
 function shrink(file,cb){
   var reader=new FileReader();
@@ -310,7 +319,8 @@ function shrink(file,cb){
 function paintThumbs(){
   $('thumbs').innerHTML=IMAGES.map(function(im,i){
     return '<div class="thumb"><img src="'+im.preview+'" alt=""><span onclick="dropImage('+i+')">&times;</span></div>';}).join('');
-  $('btnExtract').disabled=IMAGES.length===0;
+  $('btnExtract').disabled=IMAGES.length===0||IMAGES.length>2;
+  $('upStatus').textContent=IMAGES.length>2?'Too many pictures. Keep only the two pictures of one day and take the others away with the red cross.':IMAGES.length===1?'One picture so far. Please add the second one of the same day.':'';
 }
 function dropImage(i){IMAGES.splice(i,1);paintThumbs();}
 
@@ -337,6 +347,7 @@ function flagHtml(list){
 }
 
 function paintReview(d,checks){
+  setTimeout(function(){Array.prototype.forEach.call(document.querySelectorAll('input[data-u]'),function(i){i.classList.add('need');});},0);
   $('flagBox').innerHTML=flagHtml(checks);
   $('rDate').value=d.report_date||'';
   var rows=[['customers','Customers'],['gross','Gross revenue'],['kpra','KPRA'],['net','Net revenue'],['arpc','ARPC'],
@@ -344,44 +355,80 @@ function paintReview(d,checks){
   function block(tid,obj,key){
     var o=obj||{};
     $(tid).innerHTML='<tbody>'+rows.map(function(r){
-      return '<tr><td>'+r[1]+'</td><td class="num"><input class="num" style="width:130px" data-k="'+key+'.'+r[0]+'" value="'+n(o[r[0]])+'"></td></tr>';}).join('')+'</tbody>';
+      return '<tr><td>'+r[1]+'</td><td class="num"><input class="num" style="width:130px" data-k="'+key+'.'+r[0]+'" value="'+val(o[r[0]])+'"'+need(o[r[0]])+'></td></tr>';}).join('')+(key==='resort'?'<tr><td><b>Total of the day on the sale report</b></td><td class="num"><input class="num" style="width:130px" data-k="totals.grand_total_gross" value="'+val((d.totals||{}).grand_total_gross)+'"'+need((d.totals||{}).grand_total_gross)+'></td></tr>':'')+'</tbody>';
   }
   block('tResort',d.resort,'resort');block('tGv',d.green_valley,'green_valley');
+  // the total printed on the sale report must be the same as Resort plus Green Valley on the summary card
   var lines=(d.activity_lines||[]);
   $('tLines').innerHTML='<thead><tr><th>Entity</th><th>Line item</th><th class="num">Price</th><th class="num">Cust.</th><th class="num">Gross day</th><th class="num">Net day</th><th class="num">Gross MTD</th></tr></thead><tbody>'+
     lines.map(function(l,i){
       return '<tr><td>'+esc(l.entity)+'</td><td>'+esc(l.line_item)+'</td><td class="num">'+f(l.ticket_price)+'</td>'+
-        '<td class="num"><input class="num" style="width:70px" data-l="'+i+'.customers" value="'+n(l.customers)+'"></td>'+
-        '<td class="num"><input class="num" style="width:105px" data-l="'+i+'.gross_day" value="'+n(l.gross_day)+'"></td>'+
+        '<td class="num"><input class="num" style="width:70px" data-l="'+i+'.customers" value="'+val(l.customers)+'"'+need(l.customers)+'></td>'+
+        '<td class="num"><input class="num" style="width:105px" data-l="'+i+'.gross_day" value="'+val(l.gross_day)+'"'+need(l.gross_day)+'></td>'+
         '<td class="num">'+f(l.net_day)+'</td><td class="num">'+f(l.gross_mtd)+'</td></tr>';}).join('')+
-    (d.fb_lines||[]).map(function(l){
+    (d.fb_lines||[]).map(function(l,i){
       return '<tr style="background:#F7F4EA"><td>'+esc(l.entity)+'</td><td>F&amp;B &middot; '+esc(l.outlet)+'</td><td class="num">-</td><td class="num">-</td>'+
-        '<td class="num">'+f2(l.gross_day)+'</td><td class="num">'+f2(l.net_day)+'</td><td class="num">'+f2(l.gross_mtd)+'</td></tr>';}).join('')+'</tbody>';
+        '<td class="num"><input class="num" style="width:105px" data-b="'+i+'.gross_day" value="'+val(l.gross_day)+'"'+need(l.gross_day)+'></td><td class="num">'+f2(l.net_day)+'</td><td class="num">'+f2(l.gross_mtd)+'</td></tr>';}).join('')+'</tbody>';
 }
+function unread(v){return String(v).toUpperCase()==='UNREADABLE';}
+function val(v){return unread(v)?'':n(v);}
+function need(v){return unread(v)?' placeholder="Type it"  oninput="this.classList.toggle(\'need\',!this.value)" data-u="1"':'';}
+function typed(inp){return inp.value.trim()===''&&inp.dataset.u?'UNREADABLE':n(inp.value);}
 
 function harvestEdits(){
   var d=EXTRACTED;
   d.report_date=$('rDate').value||d.report_date;
   Array.prototype.forEach.call(document.querySelectorAll('#tResort input,#tGv input'),function(inp){
-    var p=inp.dataset.k.split('.');if(!d[p[0]])d[p[0]]={};d[p[0]][p[1]]=n(inp.value);});
+    var p=inp.dataset.k.split('.');if(!d[p[0]])d[p[0]]={};d[p[0]][p[1]]=typed(inp);});
   Array.prototype.forEach.call(document.querySelectorAll('#tLines input'),function(inp){
-    var p=inp.dataset.l.split('.');d.activity_lines[parseInt(p[0],10)][p[1]]=n(inp.value);});
+    var b=inp.dataset.b,p=(b||inp.dataset.l).split('.');(b?d.fb_lines:d.activity_lines)[parseInt(p[0],10)][p[1]]=typed(inp);});
   return d;
 }
 
-function commit(){
+function commit(again,anyway){
   if(!EXTRACTED)return;
   var d=harvestEdits();
   if(!d.report_date){alert('Set the report date before saving.');return;}
   var b=$('btnCommit');b.disabled=true;b.innerHTML='<span class="spin"></span>Saving';
-  post({action:'COMMIT',data:d,image_name:IMAGES.map(function(i){return i.name;}).join(', ')})
+  post({action:'COMMIT',data:d,replace:again===true,anyway:anyway===true,image_name:IMAGES.map(function(i){return i.name;}).join(', ')})
   .then(function(r){
     b.disabled=false;b.textContent='Save to database';
-    if(!r.ok){alert('Not saved. '+(r.error||''));return;}
+    if(r.differ){if(confirm(r.error+'\n\nYou are a manager: save it anyway, with a red mark?'))commit(again,true);else $('cmStatus').textContent='Not saved.';return;}
+    if(r.exists){if(confirm(r.error+'\n\nReplace it with these pictures?'))commit(true,anyway);else $('cmStatus').textContent='Not saved, the earlier record stays.';return;}
+    if(!r.ok){$('cmStatus').textContent='Not saved. '+(r.error||'');alert('Not saved. '+(r.error||''));return;}
     $('cmStatus').textContent='Saved '+r.written+' rows for '+r.date;
     IMAGES=[];paintThumbs();EXTRACTED=null;$('reviewWrap').style.display='none';
+    $('upStatus').textContent='Saved: '+niceDay(r.date)+'.';
     boot(true);
   }).catch(function(e){b.disabled=false;b.textContent='Save to database';alert('Could not finish. '+(e.message||e));});
+}
+
+/* ---------- is everything in the portal? ---------- */
+var MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function niceDay(k){k=String(k);return +k.slice(8,10)+' '+MON[+k.slice(5,7)-1]+' '+k.slice(0,4);}
+function niceRun(m){
+  var a=m.from,b=m.to,last=new Date(+b.slice(0,4),+b.slice(5,7),0).getDate();
+  if(a===b)return niceDay(a);
+  if(a.slice(0,7)===b.slice(0,7)&&a.slice(8)==='01'&&+b.slice(8)===last)return 'all of '+MON[+a.slice(5,7)-1]+' '+a.slice(0,4);
+  return niceDay(a)+' to '+niceDay(b);
+}
+function renderHealth(){
+  var h=DB.health;if(!h)return;
+  var today=new Date(Date.now()+5*3600000).toISOString().slice(0,10),due=new Date(Date.now()-39*3600000).toISOString().slice(0,10);  // a day is due at 20:00 the next day
+  var year=String(+today.slice(0,4)-1)+today.slice(4),miss=h.missing.slice(),out=[];
+  if(DB.bounds.last&&DB.bounds.last<due){var a=new Date(Date.parse(DB.bounds.last+'T00:00:00Z')+86400000).toISOString().slice(0,10);miss.push({from:a,to:due});}
+  var now=miss.filter(function(m){return m.to>=year;}),old=miss.filter(function(m){return m.to<year;});
+  if(now.length)out.push('<div class="line bad"><b>Not in the portal:</b> '+now.map(niceRun).join(', ')+'. Please upload one day at a time.</div>');
+  if(h.twice.length)out.push('<div class="line bad"><b>Saved twice:</b> '+h.twice.map(niceDay).join(', ')+'. Please upload '+(h.twice.length>1?'these days':'this day')+' once more and choose Replace.</div>');
+  if(!now.length&&!h.twice.length)out.push('<div class="line good"><b>No day is missing.</b> The last saved day is '+niceDay(DB.bounds.last)+'.</div>');
+  if(old.length)out.push('<div class="line old">Older gaps: '+old.map(niceRun).join(', ')+'.</div>');
+  var by={};h.months.forEach(function(m){var b=by[m.month]||(by[m.month]={c:0,g:0,rc:0,rg:0});b.c+=m.customers;b.g+=m.gross;b.rc+=m.repCustomers;b.rg+=m.repGross;});
+  function diff(p,q){var d=Math.round(p-q),ok=Math.abs(d)<=Math.abs(q)*0.005;return '<td class="num diff '+(ok?'g':'r')+'">'+(d>0?'+':'')+f(d)+'</td>';}
+  var ks=Object.keys(by).sort().reverse().slice(0,6);
+  var tab='';if(ks.length)tab=('<div class="scroll"><table><thead><tr><th>Month</th><th class="num">Customers, portal</th><th class="num">Customers, report</th><th class="num">Difference</th><th class="num">Revenue, portal</th><th class="num">Revenue, report</th><th class="num">Difference</th></tr></thead><tbody>'+
+    ks.map(function(k){var b=by[k];return '<tr><td>'+MON[+k.slice(5)-1]+' '+k.slice(0,4)+'</td><td class="num">'+f(b.c)+'</td><td class="num">'+f(b.rc)+'</td>'+diff(b.c,b.rc)+'<td class="num">'+f(b.g)+'</td><td class="num">'+f(b.rg)+'</td>'+diff(b.g,b.rg)+'</tr>';}).join('')+
+    '</tbody></table></div><div class="muted" style="margin-top:8px">Portal: the saved days added up. Report: the month to date printed on the last summary card of the month. Resort and Green Valley together, gross.</div>');
+  ['healthUp','healthOv'].forEach(function(id){$(id).innerHTML='<h2>Is everything in the portal?</h2><div class="health">'+out.join('')+(id==='healthOv'?tab:'')+'</div>';$(id).style.display='';});
 }
 
 /* ---------- period windows ---------- */
@@ -424,6 +471,7 @@ function fetchWindow(w, withMonthly){
     if(r.monthly&&r.monthly.length)DB.monthly=r.monthly;
     DB.flags=r.flags||[];
     if(r.bounds)DB.bounds=r.bounds;
+    if(r.health){DB.health=r.health;renderHealth();}
     $('lastSync').textContent=DB.bounds.days
       ? DB.bounds.days+' days to '+DB.bounds.last+(r.cached?' (cached)':'')
       : 'No records yet';
