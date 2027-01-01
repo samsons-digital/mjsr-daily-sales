@@ -126,7 +126,7 @@ body.locked header,body.locked nav,body.locked main,body.locked .foot{display:no
   <div class="card"><h2>Upload the daily reconciliation</h2><div class="body">
     <div id="drop">
       <div class="big">Drop the sale report images here, or tap to choose</div>
-      <div class="small"><b>One day at a time:</b> only the two pictures of that day, the summary card and the full MJ Sale Report.</div>
+      <div class="small"><b>One day at a time:</b> only the two pictures of that day, the summary card and the full MJ Sale Report.<br><b>Time:</b> until 12:00 noon the next day. Mistake found after saving? Correct it in the ticket system, upload the day again and choose Replace.</div>
     </div>
     <input type="file" id="picker" accept="image/*" multiple style="display:none">
     <div class="thumbs" id="thumbs"></div>
@@ -414,7 +414,7 @@ function niceRun(m){
 }
 function renderHealth(){
   var h=DB.health;if(!h)return;
-  var today=new Date(Date.now()+5*3600000).toISOString().slice(0,10),due=new Date(Date.now()-39*3600000).toISOString().slice(0,10);  // a day is due at 20:00 the next day
+  var today=new Date(Date.now()+5*3600000).toISOString().slice(0,10),due=new Date(Date.now()-31*3600000).toISOString().slice(0,10);  // a day is due at 12:00 noon the next day
   var year=String(+today.slice(0,4)-1)+today.slice(4),miss=h.missing.slice(),out=[];
   if(DB.bounds.last&&DB.bounds.last<due){var a=new Date(Date.parse(DB.bounds.last+'T00:00:00Z')+86400000).toISOString().slice(0,10);miss.push({from:a,to:due});}
   var now=miss.filter(function(m){return m.to>=year;}),old=miss.filter(function(m){return m.to<year;});
